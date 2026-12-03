@@ -40,7 +40,7 @@ def bfs(graf, start):
     while p <= u:
         v = coada[p]
         p += 1
-        sorrend.append(nevek[v])
+        sorrend.append(v)
         for i in range(1, n + 1):
             ciklusok += 1
             if graf[v][i] and not viz[i]:
@@ -48,7 +48,8 @@ def bfs(graf, start):
                 coada[u] = i
                 viz[i] = 1
     if kiir:
-        print(" ".join(sorrend))
+        print(" ".join(nevek[x] for x in sorrend))
+    return sorrend
 
 
 # ---- c), d), e) összes útvonal BFS-sel ----
@@ -143,6 +144,110 @@ def beolvas(szoveg):
 POZ = {1: (0, 1), 2: (1.5, 1.6), 3: (3, 1.6), 4: (5.5, 0.6), 5: (0.5, -0.6), 6: (2, -0.4), 7: (4, 0.6)}
 
 
+def rajzol_grafok(start, fajlnev="bfs_grafok.png"):
+    """f) Az irányítatlan és az irányított gráf rajza, a BFS bejárási sorrenddel."""
+    import matplotlib.pyplot as plt
+    global kiir
+    regi = kiir
+    kiir = False
+    fig, axok = plt.subplots(1, 2, figsize=(13, 5.5))
+    for ax, graf, cim, betu in [(axok[0], grafNO, "Irányítatlan gráf", "a"),
+                                (axok[1], grafO, "Irányított gráf", "b")]:
+        sorrend = bfs(graf, start)
+        hanyadik = {v: k for k, v in enumerate(sorrend, start=1)}
+        for a in range(1, n + 1):
+            for b in range(1, n + 1):
+                if not graf[a][b] or (graf is grafNO and b < a):
+                    continue
+                (x1, y1), (x2, y2) = POZ[a], POZ[b]
+                if graf is grafO:
+                    ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
+                                arrowprops=dict(arrowstyle="-|>", color="#455a64", lw=2,
+                                                shrinkA=18, shrinkB=18, mutation_scale=20), zorder=1)
+                else:
+                    ax.plot([x1, x2], [y1, y2], color="#455a64", lw=2, zorder=1)
+                ax.text((x1 + x2) / 2, (y1 + y2) / 2 + 0.1, str(suly[a][b]), fontsize=10, ha="center",
+                        bbox=dict(boxstyle="round", fc="white", ec="none"), zorder=3)
+        for v in range(1, n + 1):
+            ax.scatter(*POZ[v], s=900, c="#fdd835" if v == start else "#90caf9",
+                       edgecolors="black", linewidths=1.5, zorder=2)
+            ax.text(*POZ[v], nevek[v], ha="center", va="center", fontsize=12, weight="bold", zorder=4)
+            if v in hanyadik:   # BFS sorszám a csúcs mellett
+                ax.text(POZ[v][0] + 0.22, POZ[v][1] + 0.22, str(hanyadik[v]), fontsize=9, color="white",
+                        ha="center", va="center", weight="bold",
+                        bbox=dict(boxstyle="circle", fc="#e53935", ec="none"), zorder=5)
+        ax.set_title(f"{betu}) {cim} – BFS {nevek[start]}-ból: " + " ".join(nevek[x] for x in sorrend)
+                     + "\n(piros szám = hányadikként érte el a BFS)")
+        ax.axis("off")
+        ax.margins(0.12)
+    plt.tight_layout()
+    plt.savefig(fajlnev, dpi=110)
+    plt.show()
+    kiir = regi
+
+
+def _rajz_ut(ax, graf, ut, szin, start, cel):
+    """Egy gráf kirajzolása, benne egy útvonal kiemelve."""
+    ut_el = {(ut[j], ut[j + 1]) for j in range(len(ut) - 1)}
+    if graf is grafNO:
+        ut_el |= {(b, a) for a, b in ut_el}
+    for a in range(1, n + 1):
+        for b in range(1, n + 1):
+            if not graf[a][b] or (graf is grafNO and b < a):
+                continue
+            benne_van = (a, b) in ut_el
+            c_, w_ = (szin, 4) if benne_van else ("#bdbdbd", 1.3)
+            (x1, y1), (x2, y2) = POZ[a], POZ[b]
+            if graf is grafO:
+                ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
+                            arrowprops=dict(arrowstyle="-|>", color=c_, lw=w_,
+                                            shrinkA=14, shrinkB=14, mutation_scale=14), zorder=1)
+            else:
+                ax.plot([x1, x2], [y1, y2], color=c_, lw=w_, zorder=1)
+            ax.text((x1 + x2) / 2, (y1 + y2) / 2 + 0.12, str(suly[a][b]), fontsize=8, ha="center",
+                    color="black" if benne_van else "#9e9e9e",
+                    bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none"), zorder=3)
+    for v in range(1, n + 1):
+        ax.scatter(*POZ[v], s=450, c="#fdd835" if v in (start, cel) else "#90caf9",
+                   edgecolors="black", linewidths=1.2, zorder=2)
+        ax.text(*POZ[v], nevek[v], ha="center", va="center", fontsize=9, weight="bold", zorder=4)
+    ax.axis("off")
+    ax.margins(0.1)
+
+
+def rajzol_osszes_utvonal(start, cel, fajlnev="bfs_utvonalak.png"):
+    """f) AZ ÖSSZES útvonal külön gráfrajzon: felső sor irányítatlan (d), alsó sor irányított (c, e).
+    Zöld = legolcsóbb, piros = legdrágább, kék = a többi útvonal."""
+    import matplotlib.pyplot as plt
+    global talalt, min_ar, max_ar
+    sorok = []
+    for graf, cim in [(grafNO, "d) Irányítatlan"), (grafO, "c), e) Irányított")]:
+        utvonalak(graf, start, cel)
+        sorok.append((graf, cim, list(talalt), min_ar, max_ar))
+    oszlop = max(1, max(len(sor[2]) for sor in sorok))
+    fig, axok = plt.subplots(2, oszlop, figsize=(4.2 * oszlop, 8), squeeze=False)
+    for r, (graf, cim, lista, mn, mx) in enumerate(sorok):
+        for k in range(oszlop):
+            ax = axok[r][k]
+            if k >= len(lista):
+                ax.axis("off")
+                continue
+            ut, ar = lista[k]
+            if ar == mn:
+                szin, cimke = "#43a047", " – LEGOLCSÓBB"
+            elif ar == mx:
+                szin, cimke = "#e53935", " – LEGDRÁGÁBB"
+            else:
+                szin, cimke = "#1e88e5", ""
+            _rajz_ut(ax, graf, ut, szin, start, cel)
+            ax.set_title(f"{cim}, {k + 1}. útvonal{cimke}\n"
+                         + " -> ".join(nevek[x] for x in ut) + f" = {ar}",
+                         fontsize=9, color=szin if cimke else "black")
+    plt.tight_layout()
+    plt.savefig(fajlnev, dpi=110)
+    plt.show()
+
+
 def rajzol(start, cel, fajlnev="bfs_graf.png"):
     import matplotlib.pyplot as plt
     global talalt, min_ar, max_ar
@@ -153,6 +258,7 @@ def rajzol(start, cel, fajlnev="bfs_graf.png"):
         olcso = [ut for ut, ar in talalt if ar == min_ar]
         draga = [ut for ut, ar in talalt if ar == max_ar]
         olcso_el = {(u[j], u[j + 1]) for u in olcso for j in range(len(u) - 1)}
+        olcso_irany = set(olcso_el)   # a legolcsóbb útvonal haladási iránya
         draga_el = {(u[j], u[j + 1]) for u in draga for j in range(len(u) - 1)}
         if graf is grafNO:   # irányítatlan: mindkét irány számít
             olcso_el |= {(b, a) for a, b in olcso_el}
@@ -161,22 +267,37 @@ def rajzol(start, cel, fajlnev="bfs_graf.png"):
             for b in range(1, n + 1):
                 if not graf[a][b] or (graf is grafNO and b < a):
                     continue
-                if (a, b) in olcso_el and (a, b) in draga_el:
-                    szin, vast = "#8e24aa", 4
-                elif (a, b) in olcso_el:
-                    szin, vast = "#43a047", 4
-                elif (a, b) in draga_el:
-                    szin, vast = "#e53935", 4
-                else:
-                    szin, vast = "#9e9e9e", 1.5
+                # Melyik útvonal(ak)ban van benne az él? A közös élre két párhuzamos
+                # vonal kerül (zöld és piros), így mindkét útvonal végig látszik.
+                szinek_el = []
+                if (a, b) in olcso_el:
+                    szinek_el.append("#43a047")
+                if (a, b) in draga_el:
+                    szinek_el.append("#e53935")
                 (x1, y1), (x2, y2) = POZ[a], POZ[b]
-                if graf is grafO:
-                    ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
-                                arrowprops=dict(arrowstyle="-|>", color=szin, lw=vast,
-                                                shrinkA=18, shrinkB=18, mutation_scale=18), zorder=1)
+                # a közös élt a legolcsóbb útvonal haladási irányába fordítjuk,
+                # így a zöld vonal mindig ugyanazon az oldalon marad
+                if len(szinek_el) == 2 and (b, a) in olcso_irany and (a, b) not in olcso_irany:
+                    (x1, y1), (x2, y2) = (x2, y2), (x1, y1)
+                if not szinek_el:
+                    rajz = [("#9e9e9e", 1.5, 0.0)]
+                elif len(szinek_el) == 1:
+                    rajz = [(szinek_el[0], 4, 0.0)]
                 else:
-                    ax.plot([x1, x2], [y1, y2], color=szin, lw=vast, zorder=1)
-                ax.text((x1 + x2) / 2, (y1 + y2) / 2 + 0.1, str(suly[a][b]), fontsize=10,
+                    rajz = [(szinek_el[0], 3.5, -0.06), (szinek_el[1], 3.5, 0.06)]
+                hossz_ = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+                nx, ny = -(y2 - y1) / hossz_, (x2 - x1) / hossz_   # merőleges irány az eltoláshoz
+                for szin, vast, d in rajz:
+                    ox, oy = nx * d, ny * d
+                    if graf is grafO:
+                        ax.annotate("", xy=(x2 + ox, y2 + oy), xytext=(x1 + ox, y1 + oy),
+                                    arrowprops=dict(arrowstyle="-|>", color=szin, lw=vast,
+                                                    shrinkA=18, shrinkB=18, mutation_scale=18), zorder=1)
+                    else:
+                        ax.plot([x1 + ox, x2 + ox], [y1 + oy, y2 + oy], color=szin, lw=vast,
+                                solid_capstyle="butt", zorder=1)
+                tav = 0.17 if len(szinek_el) == 2 else 0.1
+                ax.text((x1 + x2) / 2, (y1 + y2) / 2 + tav, str(suly[a][b]), fontsize=10,
                         ha="center", bbox=dict(boxstyle="round", fc="white", ec="none"), zorder=3)
         for v in range(1, n + 1):
             kiemelt = v in (start, cel)
@@ -184,7 +305,8 @@ def rajzol(start, cel, fajlnev="bfs_graf.png"):
                        edgecolors="black", linewidths=1.5, zorder=2)
             ax.text(*POZ[v], nevek[v], ha="center", va="center", fontsize=12, weight="bold", zorder=4)
         ax.set_title(f"{cim}: {nevek[start]} -> {nevek[cel]}\n"
-                     f"zöld = legolcsóbb ({min_ar}), piros = legdrágább ({max_ar}), lila = közös él")
+                     f"zöld = legolcsóbb ({min_ar}), piros = legdrágább ({max_ar})\n"
+                     f"közös él = zöld és piros vonal egymás mellett", fontsize=11)
         ax.axis("off")
         ax.margins(0.12)
     plt.tight_layout()
@@ -253,8 +375,11 @@ def main():
     print(f"Futási idő összesen: {(t2 - t0) * 1000:.4f} ms")
     print(f"Ciklusok száma: {ciklusok}")
 
-    # f) rajz
+    # f) rajzok: 1) a két gráf a BFS sorrenddel, 2) legolcsóbb / legdrágább útvonalak,
+    #            3) az ÖSSZES útvonal külön-külön
+    rajzol_grafok(start)
     rajzol(start, cel)
+    rajzol_osszes_utvonal(start, cel)
 
 
 if __name__ == "__main__":
